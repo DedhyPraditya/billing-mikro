@@ -79,8 +79,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <input type="text" name="username" class="form-control" placeholder="admin" required autofocus>
             </div>
             <div class="mb-4">
-                <label class="form-label">Password</label>
-                <input type="password" name="password" class="form-control" placeholder="••••••••" required>
+                <label class="form-label" for="passwordInput">Password</label>
+                <div class="input-group">
+                    <input type="password" id="passwordInput" name="password" class="form-control" placeholder="••••••••" required>
+                    <button type="button" class="btn btn-ops-light" id="togglePassword" aria-label="Tampilkan password" aria-pressed="false" title="Tampilkan password">
+                        <i class="bi bi-eye" id="togglePasswordIcon"></i>
+                    </button>
+                </div>
             </div>
             <button type="submit" class="btn btn-ops-primary w-100 py-2">
                 Masuk ke Panel
@@ -88,5 +93,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </form>
     </div>
 </main>
+<script>
+(function () {
+    const passwordInput = document.getElementById('passwordInput');
+    const toggleBtn = document.getElementById('togglePassword');
+    const toggleIcon = document.getElementById('togglePasswordIcon');
+    if (!passwordInput || !toggleBtn || !toggleIcon) return;
+
+    toggleBtn.addEventListener('click', function () {
+        const isHidden = passwordInput.type === 'password';
+        passwordInput.type = isHidden ? 'text' : 'password';
+        toggleIcon.classList.toggle('bi-eye', !isHidden);
+        toggleIcon.classList.toggle('bi-eye-slash', isHidden);
+        toggleBtn.setAttribute('aria-pressed', String(isHidden));
+        const label = isHidden ? 'Sembunyikan password' : 'Tampilkan password';
+        toggleBtn.setAttribute('aria-label', label);
+        toggleBtn.setAttribute('title', label);
+    });
+})();
+</script>
 </body>
 </html>
