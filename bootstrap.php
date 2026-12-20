@@ -1,14 +1,9 @@
 <?php
 
 $storageBasePath = __DIR__ . DIRECTORY_SEPARATOR . 'storage';
-$projectHash = substr(hash('sha256', __DIR__), 0, 12);
-$projectSessionPath = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'billing_sessions_' . $projectHash;
 
 if (!is_dir($storageBasePath)) {
-    mkdir($storageBasePath, 0700, true);
-}
-if (!is_dir($projectSessionPath)) {
-    mkdir($projectSessionPath, 0700, true);
+    @mkdir($storageBasePath, 0700, true);
 }
 
 // Lindungi folder storage dari akses publik langsung
@@ -21,20 +16,47 @@ if (!is_file($storageIndex)) {
     @file_put_contents($storageIndex, "<?php http_response_code(403); exit;\n");
 }
 
-if (!headers_sent()) {
+function get_project_runtime_dir(): string
+{
+    $projectHash = substr(hash('sha256', __DIR__), 0, 12);
+    $tmpBase = rtrim(sys_get_temp_dir(), '/\\');
+    $uidSuffix = function_exists('posix_geteuid') ? '_' . posix_geteuid() : (PHP_SAPI === 'cli' ? '_cli' : '_web');
+
+    $candidates = [
+        $tmpBase . DIRECTORY_SEPARATOR . 'billing_sessions_' . $projectHash . $uidSuffix,
+        $tmpBase . DIRECTORY_SEPARATOR . 'billing_sessions_' . $projectHash,
+        __DIR__ . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'sessions',
+    ];
+
+    foreach ($candidates as $dir) {
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0700, true);
+        }
+        if (is_dir($dir) && is_writable($dir)) {
+            return $dir;
+        }
+    }
+
+    return '';
+}
+
+if (PHP_SAPI !== 'cli' && !headers_sent()) {
     header('X-Frame-Options: DENY');
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: strict-origin-when-cross-origin');
 }
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
+if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
     $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
         || (($_SERVER['SERVER_PORT'] ?? '') === '443')
         || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
-    session_save_path($projectSessionPath);
+    $projectSessionPath = get_project_runtime_dir();
+    if ($projectSessionPath !== '') {
+        session_save_path($projectSessionPath);
+    }
     session_set_cookie_params([
         'lifetime' => 0,
         'path' => '/',
@@ -73,8 +95,11 @@ function get_client_ip(): string
 
 function get_rate_limit_file(): string
 {
-    $projectHash = substr(hash('sha256', __DIR__), 0, 12);
-    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'billing_sessions_' . $projectHash . DIRECTORY_SEPARATOR . 'rate_limit.json';
+    $runtimeDir = get_project_runtime_dir();
+    if ($runtimeDir !== '') {
+        return $runtimeDir . DIRECTORY_SEPARATOR . 'rate_limit.json';
+    }
+    return __DIR__ . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'rate_limit.json';
 }
 
 function check_login_rate_limit(int $maxAttempts = 5, int $lockoutSeconds = 300): ?int
